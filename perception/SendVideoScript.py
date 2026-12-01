@@ -7,7 +7,7 @@ i = 0
 while True:
     ok, frame = cap.read()
     if not ok:
-        print("Eror")
+        print("Error")
         break
     if i % 15 == 0:     
         _, jpg = cv2.imencode(".jpg", frame)
