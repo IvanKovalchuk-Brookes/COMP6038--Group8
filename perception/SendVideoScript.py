@@ -2,7 +2,7 @@ import cv2
 import json
 import requests
 
-cap = cv2.VideoCapture("Test.mp4")
+cap = cv2.VideoCapture("Test.mov")
 i = 0
 while True:
     ok, frame = cap.read()
@@ -19,3 +19,7 @@ while True:
                           data={"meta": meta})
         print(i, r.json())
     i += 1
+
+
+
+
