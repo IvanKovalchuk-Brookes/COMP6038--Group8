@@ -1,0 +1,30 @@
+[
+  {
+    "object": "mouse",
+    "position": null,
+    "place": "classroom",
+    "confidence": 0.88,
+    "timestamp": 1796159833.5677254
+  },
+  {
+    "object": "keyboard",
+    "position": null,
+    "place": "classroom",
+    "confidence": 0.86,
+    "timestamp": 1796159833.5677671
+  },
+  {
+    "object": "tv",
+    "position": null,
+    "place": "classroom",
+    "confidence": 0.78,
+    "timestamp": 1796159833.5678043
+  },
+  {
+    "object": "mouse",
+    "position": null,
+    "place": "classroom",
+    "confidence": 0.53,
+    "timestamp": 1796159833.567841
+  }
+]

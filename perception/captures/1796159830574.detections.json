@@ -1,0 +1,44 @@
+[
+  {
+    "object": "tv",
+    "position": null,
+    "place": "classroom",
+    "confidence": 0.9,
+    "timestamp": 1796159830.6061265
+  },
+  {
+    "object": "keyboard",
+    "position": null,
+    "place": "classroom",
+    "confidence": 0.89,
+    "timestamp": 1796159830.6061687
+  },
+  {
+    "object": "mouse",
+    "position": null,
+    "place": "classroom",
+    "confidence": 0.85,
+    "timestamp": 1796159830.6062067
+  },
+  {
+    "object": "tv",
+    "position": null,
+    "place": "classroom",
+    "confidence": 0.83,
+    "timestamp": 1796159830.6062436
+  },
+  {
+    "object": "laptop",
+    "position": null,
+    "place": "classroom",
+    "confidence": 0.8,
+    "timestamp": 1796159830.6062791
+  },
+  {
+    "object": "mouse",
+    "position": null,
+    "place": "classroom",
+    "confidence": 0.52,
+    "timestamp": 1796159830.606315
+  }
+]
