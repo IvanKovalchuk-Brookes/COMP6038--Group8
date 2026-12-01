@@ -1,5 +1,8 @@
 .venv/
-runs/
 __pycache__/
+.pytest_cache/
+*.db
 *.pt
 *.mp4
+*.mov
+runs/

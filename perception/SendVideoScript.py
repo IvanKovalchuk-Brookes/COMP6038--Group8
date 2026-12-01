@@ -2,12 +2,12 @@ import cv2
 import json
 import requests
 
-cap = cv2.VideoCapture("Test.mp4"
+cap = cv2.VideoCapture("Test.mp4")
 i = 0
 while True:
     ok, frame = cap.read()
     if not ok:
-        print("Eror")
+        print("Error")
         break
     if i % 15 == 0:     
         _, jpg = cv2.imencode(".jpg", frame)
