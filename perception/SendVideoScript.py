@@ -1,25 +1,23 @@
-import cv2
-import json
-import requests
+import sys, json, cv2, requests
 
-cap = cv2.VideoCapture("Test.mov")
+
+META = {"position": [0, 0.30, 0],   
+        "pitch_deg": 30,    
+        "hfov_deg": 65,             
+        "plane_y": 0.0}         
+
+cap = cv2.VideoCapture(sys.argv[1])
 i = 0
 while True:
     ok, frame = cap.read()
     if not ok:
-        print("Eror")
         break
-    if i % 15 == 0:     
+    if i % 15 == 0:
         _, jpg = cv2.imencode(".jpg", frame)
-        meta = json.dumps({"timestamp": i, "position": [0, 1.5, 0],
-                           "rotation": [0, 0, 0, 1],
-                           "intrinsics": {"fx": 500, "fy": 500, "cx": 320, "cy": 240}})
         r = requests.post("http://127.0.0.1:8000/snapshot",
                           files={"image": ("f.jpg", jpg.tobytes(), "image/jpeg")},
-                          data={"meta": meta})
-        print(i, r.json())
+                          data={"meta": json.dumps(META)})
+        print(i, [(d["object"], d["position"]) for d in r.json()])
     i += 1
-
-
-
+print("done:", i, "frames read")
 
