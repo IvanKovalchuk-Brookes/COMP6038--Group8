@@ -7,7 +7,7 @@ SCHEMA_VERSION = "1.0"
 
 @dataclass
 class MemoryConfig:
-    merge_radius_m: float = 0.15
+    merge_radius_m: float = 0.05
     move_confirmations: int = 2
     min_detection_confidence: float = 0.35
 
