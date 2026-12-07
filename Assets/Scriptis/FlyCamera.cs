@@ -18,7 +18,7 @@ public class FlyCamera : MonoBehaviour
     {
         var kb = Keyboard.current;
         var mouse = Mouse.current;
-        if (kb == null || mouse == null) return;
+        if (kb == null || mouse == null || ARDemo.Typing) return;
 
         if (mouse.rightButton.isPressed)
         {
