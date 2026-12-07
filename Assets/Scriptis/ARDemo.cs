@@ -10,25 +10,28 @@ using UnityEngine.Networking;
 public class ARDemo : MonoBehaviour
 {
     public static bool Typing;
+    public static ARDemo Instance;
     const string Base = "http://127.0.0.1:8001";
 
     Dictionary<string, GameObject> real { get { return RealWorld.Items; } }
     readonly List<ObjRec> choices = new List<ObjRec>();
     public ObjRec target;
-    public static ARDemo Instance;
-    void Awake() { Instance = this; }
     GameObject marker, zone;
+    Vector3 markerBase;
     string query = "phone";
-    string message = "Connecting to memory service...";
+    string message = "Walk around. Objects are memorised when you see them.";
     string timing = "";
     bool correcting;
     float queryStart;
     Rect fieldRect = new Rect(20, 45, 300, 34);
 
+    void Awake() { Instance = this; }
+
     static Material Make(Color c, bool transparent)
     {
         var m = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
         m.SetColor("_BaseColor", c);
+        m.SetFloat("_Cull", 0f);
         if (transparent)
         {
             m.SetFloat("_Surface", 1f);
@@ -75,24 +78,6 @@ public class ARDemo : MonoBehaviour
         }
     }
 
-    void Start() { message = "Walk around the room. Objects are memorised when you see them."; }
-
-    // simulated "real world" items, drawn as small grey cubes at their true places
-    void LoadReal(string json)
-    {
-        var list = JsonUtility.FromJson<ObjList>("{\"items\":" + json + "}");
-        foreach (var r in list.items)
-        {
-            var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            g.name = r.label;
-            g.transform.position = new Vector3(r.position.x, r.position.y + 0.03f, r.position.z);
-            g.transform.localScale = Vector3.one * 0.08f;
-            g.GetComponent<Renderer>().sharedMaterial = Make(new Color(0.85f, 0.85f, 0.85f), false);
-            real[r.object_id] = g;
-        }
-        message = "Memory loaded: " + list.items.Length + " objects. Type one and press Find.";
-    }
-
     // ---------- query ----------
     void Find(string label)
     {
@@ -133,38 +118,83 @@ public class ARDemo : MonoBehaviour
         marker = null; zone = null; target = null;
     }
 
-    // ---------- marker: shape = status, opacity = confidence, big faint sphere = uncertainty ----------
+    public void ClearAll()
+    {
+        ClearMarker();
+        choices.Clear();
+        correcting = false;
+        timing = "";
+        message = "Reset. Walk around and scan the room again.";
+    }
+
+    public void Pick(ObjRec r)
+    {
+        correcting = false;
+        timing = "";
+        message = "";
+        Select(r);
+    }
+
+    // ---------- marker: a small checkpoint arrow pointing down at the object ----------
+    // colour = status, opacity = confidence, small badge = stale / not found,
+    // flat disc on the desk = "somewhere around here" when the memory is unsure
     void ShowMarker()
     {
         if (marker) Destroy(marker);
         if (zone) Destroy(zone);
+        marker = null; zone = null;
         if (target == null) return;
 
-        PrimitiveType shape = target.status == "stale" ? PrimitiveType.Cube
-                            : target.status == "not_found" ? PrimitiveType.Cylinder
-                            : PrimitiveType.Sphere;
         Color col = target.status == "user_confirmed" ? new Color(0.2f, 0.5f, 1f)
                   : target.status == "stale" ? new Color(1f, 0.7f, 0.1f)
                   : target.status == "not_found" ? new Color(1f, 0.25f, 0.25f)
                   : new Color(0.2f, 0.9f, 0.3f);
-
         Vector3 p = new Vector3(target.position.x, target.position.y, target.position.z);
 
-        col.a = Mathf.Clamp(target.confidence, 0.2f, 1f);
-        marker = GameObject.CreatePrimitive(shape);
-        Destroy(marker.GetComponent<Collider>());
-        marker.name = "Marker";
-        marker.transform.position = p + Vector3.up * 0.3f;
-        marker.transform.localScale = Vector3.one * 0.14f;
-        marker.GetComponent<Renderer>().sharedMaterial = Make(col, true);
+        col.a = Mathf.Clamp(target.confidence, 0.25f, 1f);
+        var mat = Make(col, true);
 
-        col.a = 0.15f;
-        zone = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        Destroy(zone.GetComponent<Collider>());
-        zone.name = "UncertaintyZone";
-        zone.transform.position = p;
-        zone.transform.localScale = Vector3.one * (0.2f + (1f - target.confidence) * 1.2f);
-        zone.GetComponent<Renderer>().sharedMaterial = Make(col, true);
+        marker = new GameObject("Marker");
+        markerBase = p + Vector3.up * 0.12f;
+        marker.transform.position = markerBase;
+
+        var tip = new GameObject("Tip");
+        tip.transform.SetParent(marker.transform, false);
+        tip.transform.localPosition = new Vector3(0f, 0.16f, 0f);
+        tip.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);   // cone points down
+        tip.AddComponent<MeshFilter>().sharedMesh = ArrowMesh.Cone(20, 0.07f, 0.16f);
+        tip.AddComponent<MeshRenderer>().sharedMaterial = mat;
+
+        var shaft = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        Destroy(shaft.GetComponent<Collider>());
+        shaft.transform.SetParent(marker.transform, false);
+        shaft.transform.localPosition = new Vector3(0f, 0.22f, 0f);
+        shaft.transform.localScale = new Vector3(0.035f, 0.06f, 0.035f);
+        shaft.GetComponent<Renderer>().sharedMaterial = mat;
+
+        if (target.status == "stale" || target.status == "not_found")
+        {
+            var badge = GameObject.CreatePrimitive(target.status == "stale" ? PrimitiveType.Sphere : PrimitiveType.Cube);
+            Destroy(badge.GetComponent<Collider>());
+            badge.transform.SetParent(marker.transform, false);
+            badge.transform.localPosition = new Vector3(0f, 0.34f, 0f);
+            badge.transform.localScale = Vector3.one * 0.06f;
+            if (target.status == "not_found") badge.transform.localRotation = Quaternion.Euler(0f, 45f, 45f);
+            badge.GetComponent<Renderer>().sharedMaterial = mat;
+        }
+
+        if (target.confidence < 0.75f)
+        {
+            Color zc = col;
+            zc.a = 0.25f;
+            zone = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            Destroy(zone.GetComponent<Collider>());
+            zone.name = "UncertaintyZone";
+            float d = 0.15f + (1f - target.confidence) * 1.0f;
+            zone.transform.position = new Vector3(p.x, p.y - 0.004f, p.z);
+            zone.transform.localScale = new Vector3(d, 0.002f, d);
+            zone.GetComponent<Renderer>().sharedMaterial = Make(zc, true);
+        }
     }
 
     // ---------- user actions ----------
@@ -212,6 +242,9 @@ public class ARDemo : MonoBehaviour
 
     void Update()
     {
+        if (marker != null)
+            marker.transform.position = markerBase + Vector3.up * (Mathf.Sin(Time.time * 3f) * 0.04f);
+
         var kb = Keyboard.current;
         if (kb == null || Typing || target == null) return;
 
@@ -221,7 +254,7 @@ public class ARDemo : MonoBehaviour
         // T = simulate someone moving the real object to the teacher's desk
         if (kb.tKey.wasPressedThisFrame && real.ContainsKey(target.label))
         {
-            real[target.label].transform.position = new Vector3(0.6f, 0.8f, 4.6f);
+            real[target.label].transform.position = new Vector3(0.6f, 0.76f, 4.6f);
             message = "(Simulated: someone moved the real " + target.label + ".)";
         }
     }
@@ -278,11 +311,12 @@ public class ARDemo : MonoBehaviour
 
         if (target == null || marker == null) return;
 
-        // distance + direction to the remembered location
+        // distance + direction (follows the route when there is one)
         Vector3 tp = new Vector3(target.position.x, target.position.y, target.position.z);
-        float dist = Vector3.Distance(cam.transform.position, tp);
+        bool routed = PathGuide.Instance != null && PathGuide.Instance.HasPath;
+        float dist = routed ? PathGuide.Instance.Length : Vector3.Distance(cam.transform.position, tp);
         Vector3 fwd = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up);
-        Vector3 to = Vector3.ProjectOnPlane(tp - cam.transform.position, Vector3.up);
+        Vector3 to = Vector3.ProjectOnPlane((routed ? PathGuide.Instance.Next : tp) - cam.transform.position, Vector3.up);
         float ang = Vector3.SignedAngle(fwd, to, Vector3.up);
         string dir = Mathf.Abs(ang) < 8f ? "straight ahead"
                    : Mathf.Abs(ang).ToString("0") + (ang > 0f ? " degrees right" : " degrees left");
@@ -293,7 +327,7 @@ public class ARDemo : MonoBehaviour
                     + " - last seen " + Age(target.age_s) + " ago";
 
         // floating label above the marker
-        Vector3 ms = cam.WorldToScreenPoint(marker.transform.position + Vector3.up * 0.15f);
+        Vector3 ms = cam.WorldToScreenPoint(marker.transform.position + Vector3.up * 0.45f);
         if (ms.z > 0f) GUI.Label(new Rect(ms.x - 170, Screen.height - ms.y - 70, 340, 70), info, big);
 
         // bottom panel with controls

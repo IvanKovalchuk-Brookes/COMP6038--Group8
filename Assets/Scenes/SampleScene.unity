@@ -461,6 +461,10 @@ GameObject:
   - component: {fileID: 1537764902}
   - component: {fileID: 1537764901}
   - component: {fileID: 1537764903}
+  - component: {fileID: 1537764904}
+  - component: {fileID: 1537764907}
+  - component: {fileID: 1537764906}
+  - component: {fileID: 1537764905}
   m_Layer: 0
   m_Name: DemoController
   m_TagString: Untagged
@@ -507,6 +511,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 528d798b8f07811439f1b1001ae094c9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ARDemo
+  target:
+    object_id: 
+    label: 
+    position:
+      x: 0
+      y: 0
+      z: 0
+    place_name: 
+    confidence: 0
+    status: 
+    age_s: 0
 --- !u!114 &1537764901
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -537,10 +552,31 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::RealWorld
   laptopModel: {fileID: 919132149155446097, guid: 49483999565e1704d8415cab8d496118, type: 3}
   keyboardModel: {fileID: 919132149155446097, guid: 28d58e3b3687e2849a772cc6a7cec009, type: 3}
-  scissorsModel: {fileID: 0}
+  scissorsModel: {fileID: 919132149155446097, guid: 942d37827d84d3f4f99af5ece5868cf6, type: 3}
+  phoneModel: {fileID: 919132149155446097, guid: 306c64a5eb19db54f92e09de7094b964, type: 3}
+  mouseModel: {fileID: 919132149155446097, guid: c4574b77a67408e48ae055cf78063e8c, type: 3}
+  cupModel: {fileID: 919132149155446097, guid: f30090ace4e3996439191ecfb6c972ee, type: 3}
+  bottleModel: {fileID: 919132149155446097, guid: 32900cfe086a31249a8c5fe27db01b68, type: 3}
+  bookModel: {fileID: 919132149155446097, guid: 12649c6d98769814c9430d74dd1ffc88, type: 3}
+  remoteModel: {fileID: 919132149155446097, guid: 0d45d4e7bee55a14f9bd1f3743ac304f, type: 3}
+  backpackModel: {fileID: 919132149155446097, guid: 3e6719533577b7f478a31150aa0cfbb7, type: 3}
   laptopYaw: 0
   keyboardYaw: 0
   scissorsYaw: 0
+  phoneYaw: 0
+  mouseYaw: 0
+  cupYaw: 0
+  bottleYaw: 0
+  bookYaw: 0
+  remoteYaw: 0
+  backpackYaw: 0
+  flipRemote: 1
+  flipPhone: 0
+  flipMouse: 0
+  flipBook: 0
+  flipKeyboard: 0
+  flipScissors: 0
+  seed: 0
 --- !u!114 &1537764903
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -557,6 +593,61 @@ MonoBehaviour:
   width: 960
   height: 540
   planeY: 0.75
+--- !u!114 &1537764904
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1537764897}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0fbeeed1ea64726409efcf79b6b49319, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GuidanceArrow
+--- !u!114 &1537764905
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1537764897}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2d316fed8b4b734481645c580586582, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PathGuide
+  showLine: 0
+  cell: 0.15
+  clearance: 0.25
+  HasPath: 0
+  Next: {x: 0, y: 0, z: 0}
+  Length: 0
+--- !u!114 &1537764906
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1537764897}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 328fa62ed35c11b46bdf4abf93b505ad, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FoundList
+  resetOnStart: 1
+--- !u!114 &1537764907
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1537764897}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2ce9a8bfac6ceb14d955ce31f65f869c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlaceRegistrar
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
