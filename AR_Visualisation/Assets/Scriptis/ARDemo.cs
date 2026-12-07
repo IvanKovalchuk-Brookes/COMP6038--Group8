@@ -1,0 +1,349 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Networking;
+
+public class ARDemo : MonoBehaviour
+{
+    public static bool Typing;
+    public static ARDemo Instance;
+    const string Base = "http://127.0.0.1:8001";
+
+    Dictionary<string, GameObject> real { get { return RealWorld.Items; } }
+    readonly List<ObjRec> choices = new List<ObjRec>();
+    public ObjRec target;
+    GameObject marker, zone;
+    Vector3 markerBase;
+    string query = "phone";
+    string message = "Walk around. Objects are memorised when you see them.";
+    string timing = "";
+    bool correcting;
+    float queryStart;
+    Rect fieldRect = new Rect(20, 45, 300, 34);
+
+    void Awake() { Instance = this; }
+
+    static Material Make(Color c, bool transparent)
+    {
+        var m = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+        m.SetColor("_BaseColor", c);
+        m.SetFloat("_Cull", 0f);
+        if (transparent)
+        {
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", 0f);
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetInt("_ZWrite", 0);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.renderQueue = 3000;
+        }
+        return m;
+    }
+
+    // ---------- talking to the memory service ----------
+    IEnumerator Get(string path, Action<string> ok)
+    {
+        using (var req = UnityWebRequest.Get(Base + path))
+        {
+            yield return req.SendWebRequest();
+            if (req.result != UnityWebRequest.Result.Success)
+            {
+                message = "Memory service not reachable: " + req.error;
+                yield break;
+            }
+            ok(req.downloadHandler.text);
+        }
+    }
+
+    IEnumerator Post(string path, string json, Action<string> ok)
+    {
+        using (var req = new UnityWebRequest(Base + path, "POST"))
+        {
+            req.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(json));
+            req.downloadHandler = new DownloadHandlerBuffer();
+            req.SetRequestHeader("Content-Type", "application/json");
+            yield return req.SendWebRequest();
+            if (req.result != UnityWebRequest.Result.Success)
+            {
+                message = "Memory service error: " + req.error;
+                yield break;
+            }
+            ok(req.downloadHandler.text);
+        }
+    }
+
+    // ---------- query ----------
+    void Find(string label)
+    {
+        queryStart = Time.realtimeSinceStartup;
+        choices.Clear();
+        ClearMarker();
+        correcting = false;
+        StartCoroutine(Get("/find?label=" + UnityWebRequest.EscapeURL(label), txt =>
+        {
+            var r = JsonUtility.FromJson<QueryRes>(txt);
+            if (r.results == null || r.results.Length == 0)
+                message = "I have no memory of '" + label + "'. I won't guess.";
+            else if (r.match == "several")
+            {
+                choices.AddRange(r.results);
+                message = "I found several '" + r.normalised_label + "'. Which one?";
+            }
+            else
+            {
+                Select(r.results[0]);
+                timing = "Marker shown in " + ((Time.realtimeSinceStartup - queryStart) * 1000f).ToString("0") + " ms";
+                message = "";
+            }
+        }));
+    }
+
+    void Select(ObjRec r)
+    {
+        target = r;
+        choices.Clear();
+        ShowMarker();
+    }
+
+    void ClearMarker()
+    {
+        if (marker) Destroy(marker);
+        if (zone) Destroy(zone);
+        marker = null; zone = null; target = null;
+    }
+
+    public void ClearAll()
+    {
+        ClearMarker();
+        choices.Clear();
+        correcting = false;
+        timing = "";
+        message = "Reset. Walk around and scan the room again.";
+    }
+
+    public void Pick(ObjRec r)
+    {
+        correcting = false;
+        timing = "";
+        message = "";
+        Select(r);
+    }
+
+    // ---------- marker: a small checkpoint arrow pointing down at the object ----------
+    // colour = status, opacity = confidence, small badge = stale / not found,
+    // flat disc on the desk = "somewhere around here" when the memory is unsure
+    void ShowMarker()
+    {
+        if (marker) Destroy(marker);
+        if (zone) Destroy(zone);
+        marker = null; zone = null;
+        if (target == null) return;
+
+        Color col = target.status == "user_confirmed" ? new Color(0.2f, 0.5f, 1f)
+                  : target.status == "stale" ? new Color(1f, 0.7f, 0.1f)
+                  : target.status == "not_found" ? new Color(1f, 0.25f, 0.25f)
+                  : new Color(0.2f, 0.9f, 0.3f);
+        Vector3 p = new Vector3(target.position.x, target.position.y, target.position.z);
+
+        col.a = Mathf.Clamp(target.confidence, 0.25f, 1f);
+        var mat = Make(col, true);
+
+        marker = new GameObject("Marker");
+        markerBase = p + Vector3.up * 0.12f;
+        marker.transform.position = markerBase;
+
+        var tip = new GameObject("Tip");
+        tip.transform.SetParent(marker.transform, false);
+        tip.transform.localPosition = new Vector3(0f, 0.16f, 0f);
+        tip.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);   // cone points down
+        tip.AddComponent<MeshFilter>().sharedMesh = ArrowMesh.Cone(20, 0.07f, 0.16f);
+        tip.AddComponent<MeshRenderer>().sharedMaterial = mat;
+
+        var shaft = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        Destroy(shaft.GetComponent<Collider>());
+        shaft.transform.SetParent(marker.transform, false);
+        shaft.transform.localPosition = new Vector3(0f, 0.22f, 0f);
+        shaft.transform.localScale = new Vector3(0.035f, 0.06f, 0.035f);
+        shaft.GetComponent<Renderer>().sharedMaterial = mat;
+
+        if (target.status == "stale" || target.status == "not_found")
+        {
+            var badge = GameObject.CreatePrimitive(target.status == "stale" ? PrimitiveType.Sphere : PrimitiveType.Cube);
+            Destroy(badge.GetComponent<Collider>());
+            badge.transform.SetParent(marker.transform, false);
+            badge.transform.localPosition = new Vector3(0f, 0.34f, 0f);
+            badge.transform.localScale = Vector3.one * 0.06f;
+            if (target.status == "not_found") badge.transform.localRotation = Quaternion.Euler(0f, 45f, 45f);
+            badge.GetComponent<Renderer>().sharedMaterial = mat;
+        }
+
+        if (target.confidence < 0.75f)
+        {
+            Color zc = col;
+            zc.a = 0.25f;
+            zone = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            Destroy(zone.GetComponent<Collider>());
+            zone.name = "UncertaintyZone";
+            float d = 0.15f + (1f - target.confidence) * 1.0f;
+            zone.transform.position = new Vector3(p.x, p.y - 0.004f, p.z);
+            zone.transform.localScale = new Vector3(d, 0.002f, d);
+            zone.GetComponent<Renderer>().sharedMaterial = Make(zc, true);
+        }
+    }
+
+    // ---------- user actions ----------
+    void Confirm()
+    {
+        StartCoroutine(Post("/objects/" + target.object_id + "/confirm", "{}", txt =>
+        {
+            target = JsonUtility.FromJson<ObjRec>(txt);
+            ShowMarker();
+            message = "Thanks, location confirmed.";
+        }));
+    }
+
+    void NotHere()
+    {
+        StartCoroutine(Post("/objects/" + target.object_id + "/not_here", "{}", txt =>
+        {
+            target = JsonUtility.FromJson<ObjRec>(txt);
+            ShowMarker();
+            correcting = true;
+            message = "Marked as not here. Aim the crosshair at the real spot and press SPACE.";
+        }));
+    }
+
+    void CorrectHere()
+    {
+        var cam = Camera.main;
+        RaycastHit hit;
+        if (!Physics.Raycast(cam.transform.position, cam.transform.forward, out hit, 20f))
+        {
+            message = "Aim at a surface first.";
+            return;
+        }
+        Vector3 p = hit.point + Vector3.up * 0.03f;
+        string body = string.Format(CultureInfo.InvariantCulture,
+            "{{\"position\":{{\"x\":{0:F3},\"y\":{1:F3},\"z\":{2:F3}}}}}", p.x, p.y, p.z);
+        StartCoroutine(Post("/objects/" + target.object_id + "/move", body, txt =>
+        {
+            target = JsonUtility.FromJson<ObjRec>(txt);
+            ShowMarker();
+            correcting = false;
+            message = "Memory updated with the corrected location.";
+        }));
+    }
+
+    void Update()
+    {
+        if (marker != null)
+            marker.transform.position = markerBase + Vector3.up * (Mathf.Sin(Time.time * 3f) * 0.04f);
+
+        var kb = Keyboard.current;
+        if (kb == null || Typing || target == null) return;
+
+        if (kb.cKey.wasPressedThisFrame) correcting = !correcting;
+        if (correcting && kb.spaceKey.wasPressedThisFrame) CorrectHere();
+
+        // T = simulate someone moving the real object to the teacher's desk
+        if (kb.tKey.wasPressedThisFrame && real.ContainsKey(target.label))
+        {
+            real[target.label].transform.position = new Vector3(0.6f, 0.76f, 4.6f);
+            message = "(Simulated: someone moved the real " + target.label + ".)";
+        }
+    }
+
+    static string Age(float s)
+    {
+        if (s < 90f) return s.ToString("0") + " s";
+        if (s < 5400f) return (s / 60f).ToString("0") + " min";
+        return (s / 3600f).ToString("0.0") + " h";
+    }
+
+    // ---------- on-screen interface ----------
+    void OnGUI()
+    {
+        var big = new GUIStyle(GUI.skin.label) { fontSize = 18, wordWrap = true };
+        big.normal.textColor = Color.white;
+        var btn = new GUIStyle(GUI.skin.button) { fontSize = 18 };
+        var fld = new GUIStyle(GUI.skin.textField) { fontSize = 18 };
+
+        if (Event.current.type == EventType.MouseDown && !fieldRect.Contains(Event.current.mousePosition))
+            GUI.FocusControl(null);
+
+        // top-left: query panel
+        GUI.Box(new Rect(10, 10, 480, 190), "");
+        GUI.Label(new Rect(20, 15, 440, 28), "Where is my...?", big);
+        GUI.SetNextControlName("q");
+        query = GUI.TextField(fieldRect, query, fld);
+        Typing = GUI.GetNameOfFocusedControl() == "q";
+        bool enter = Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Return && Typing;
+        if (GUI.Button(new Rect(330, 45, 150, 34), "Find", btn) || enter)
+        {
+            Find(query);
+            if (enter) Event.current.Use();
+        }
+        GUI.Label(new Rect(20, 85, 460, 110), message + (timing != "" ? "\n" + timing : ""), big);
+
+        for (int i = 0; i < choices.Count; i++)
+        {
+            var c = choices[i];
+            string txt = c.label + " at " + c.place_name + " (" + (c.confidence * 100f).ToString("0") + "%)";
+            if (GUI.Button(new Rect(10, 210 + i * 40, 480, 36), txt, btn)) Select(c);
+        }
+
+        var cam = Camera.main;
+
+        // small labels on nearby real objects
+        foreach (var kv in real)
+        {
+            if (!kv.Value) continue;
+            if (Vector3.Distance(cam.transform.position, kv.Value.transform.position) > 2.5f) continue;
+            Vector3 sp = cam.WorldToScreenPoint(kv.Value.transform.position + Vector3.up * 0.1f);
+            if (sp.z > 0f) GUI.Label(new Rect(sp.x - 60, Screen.height - sp.y - 14, 120, 24), kv.Value.name, big);
+        }
+
+        if (target == null || marker == null) return;
+
+        // distance + direction (follows the route when there is one)
+        Vector3 tp = new Vector3(target.position.x, target.position.y, target.position.z);
+        bool routed = PathGuide.Instance != null && PathGuide.Instance.HasPath;
+        float dist = routed ? PathGuide.Instance.Length : Vector3.Distance(cam.transform.position, tp);
+        Vector3 fwd = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up);
+        Vector3 to = Vector3.ProjectOnPlane((routed ? PathGuide.Instance.Next : tp) - cam.transform.position, Vector3.up);
+        float ang = Vector3.SignedAngle(fwd, to, Vector3.up);
+        string dir = Mathf.Abs(ang) < 8f ? "straight ahead"
+                   : Mathf.Abs(ang).ToString("0") + (ang > 0f ? " degrees right" : " degrees left");
+
+        string info = target.label.ToUpper() + " - " + target.place_name + "\n"
+                    + dist.ToString("0.0") + " m - " + dir + "\n"
+                    + "Confidence " + (target.confidence * 100f).ToString("0") + "% - " + target.status
+                    + " - last seen " + Age(target.age_s) + " ago";
+
+        // floating label above the marker
+        Vector3 ms = cam.WorldToScreenPoint(marker.transform.position + Vector3.up * 0.45f);
+        if (ms.z > 0f) GUI.Label(new Rect(ms.x - 170, Screen.height - ms.y - 70, 340, 70), info, big);
+
+        // bottom panel with controls
+        float w = 640f;
+        float x = (Screen.width - w) / 2f;
+        GUI.Box(new Rect(x, Screen.height - 190, w, 180), "");
+        GUI.Label(new Rect(x + 10, Screen.height - 185, w - 20, 80), info, big);
+        if (GUI.Button(new Rect(x + 10, Screen.height - 95, 190, 40), "Found it", btn)) Confirm();
+        if (GUI.Button(new Rect(x + 210, Screen.height - 95, 190, 40), "Not here", btn)) NotHere();
+        if (GUI.Button(new Rect(x + 410, Screen.height - 95, 220, 40), correcting ? "Cancel correct" : "Correct (C)", btn)) correcting = !correcting;
+        GUI.Label(new Rect(x + 10, Screen.height - 48, w - 20, 40), "Keys: C = correct location, T = simulate someone moving the object", big);
+
+        if (correcting)
+        {
+            GUI.Label(new Rect(Screen.width / 2 - 8, Screen.height / 2 - 14, 30, 30), "+", big);
+            GUI.Label(new Rect(Screen.width / 2 - 200, Screen.height / 2 + 20, 400, 30), "Aim at the real spot, press SPACE", big);
+        }
+    }
+}
