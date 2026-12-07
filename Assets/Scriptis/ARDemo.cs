@@ -14,7 +14,9 @@ public class ARDemo : MonoBehaviour
 
     Dictionary<string, GameObject> real { get { return RealWorld.Items; } }
     readonly List<ObjRec> choices = new List<ObjRec>();
-    ObjRec target;
+    public ObjRec target;
+    public static ARDemo Instance;
+    void Awake() { Instance = this; }
     GameObject marker, zone;
     string query = "phone";
     string message = "Connecting to memory service...";

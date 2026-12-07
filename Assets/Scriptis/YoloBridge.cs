@@ -68,6 +68,7 @@ public class YoloBridge : MonoBehaviour
         go.transform.SetParent(cam.transform, false);
         capCam = go.AddComponent<Camera>();
         capCam.CopyFrom(cam);
+        capCam.cullingMask = cam.cullingMask & ~(1 << LayerMask.NameToLayer("UI"));
         capCam.transform.localPosition = Vector3.zero;
         capCam.transform.localRotation = Quaternion.identity;
         rt = new RenderTexture(width, height, 24);
