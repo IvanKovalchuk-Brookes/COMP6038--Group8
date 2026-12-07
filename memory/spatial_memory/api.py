@@ -124,3 +124,10 @@ def mock_reset():
     mem.clear(keep_places=False)
     seed_mock()
     return {"objects": len(mem.all_objects())}
+
+
+@app.post("/reset", tags=["dev"])
+def reset():
+    """Clear all objects and history but keep the places (used by the Unity Reset button)."""
+    mem.clear(keep_places=True)
+    return {"objects": len(mem.all_objects())}

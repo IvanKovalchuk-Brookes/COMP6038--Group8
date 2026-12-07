@@ -12,7 +12,7 @@ Path("captures").mkdir(exist_ok=True)
 
 MEMORY_URL = "http://127.0.0.1:8001"
 DESK_OBJECTS = {"cup", "bottle", "mouse", "keyboard", "cell phone",
-                "laptop", "book", "scissors", "remote"}
+                "laptop", "book", "scissors", "remote", "backpack"}
 HOLD = {}
 
 def rotate(q, v):
