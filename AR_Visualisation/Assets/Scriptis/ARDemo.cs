@@ -11,18 +11,18 @@ public class ARDemo : MonoBehaviour
 {
     public static bool Typing;
     public static bool SearchOpen = true;
+    public static float SearchBottom = 170f;   // lets other panels sit right under the search panel
     public static ARDemo Instance;
     const string Base = "http://127.0.0.1:8001";
 
     Dictionary<string, GameObject> real { get { return RealWorld.Items; } }
     readonly List<ObjRec> choices = new List<ObjRec>();
-    public ObjRec target;
+    [NonSerialized] public ObjRec target;
     GameObject marker, zone;
     Vector3 markerBase;
     string query = "";
     string message = "";
     string timing = "";
-    bool correcting;
     float queryStart, refreshAt;
     Rect fieldRect = new Rect(20, 80, 300, 34);
 
@@ -72,7 +72,7 @@ public class ARDemo : MonoBehaviour
         return rest.Count == 0 ? null : string.Join(" ", rest);
     }
 
-    void Awake() { Instance = this; SearchOpen = true; }
+    void Awake() { Instance = this; SearchOpen = true; target = null; }
 
     static Material Make(Color c, bool transparent)
     {
@@ -137,7 +137,6 @@ public class ARDemo : MonoBehaviour
         queryStart = Time.realtimeSinceStartup;
         choices.Clear();
         ClearMarker();
-        correcting = false;
         StartCoroutine(Get("/find?label=" + UnityWebRequest.EscapeURL(label), txt =>
         {
             var r = JsonUtility.FromJson<QueryRes>(txt);
@@ -184,15 +183,20 @@ public class ARDemo : MonoBehaviour
     {
         ClearMarker();
         choices.Clear();
-        correcting = false;
         timing = "";
         message = "";
         query = "";
     }
 
+    public void Deselect()
+    {
+        ClearMarker();
+        timing = "";
+        message = "";
+    }
+
     public void Pick(ObjRec r)
     {
-        correcting = false;
         timing = "";
         message = "";
         Select(r);
@@ -277,30 +281,31 @@ public class ARDemo : MonoBehaviour
         {
             target = JsonUtility.FromJson<ObjRec>(txt);
             ShowMarker();
-            correcting = true;
-            message = "Marked as not here. Aim the crosshair at the real spot and press SPACE.";
+            message = "Marked as not here. Press Correct to jump to the real location.";
             RequirementsPanel.Mark(9);
         }));
     }
 
+    // In the simulation we know where the real object is, so Correct takes that position
+    // (it stands in for a real user pointing at the true spot).
     void CorrectHere()
     {
-        var cam = Camera.main;
-        RaycastHit hit;
-        if (!Physics.Raycast(cam.transform.position, cam.transform.forward, out hit, 20f))
+        if (target == null) return;
+        GameObject realObj;
+        if (!real.TryGetValue(target.label, out realObj) || realObj == null)
         {
-            message = "Aim at a surface first.";
+            message = "No real " + target.label + " in the scene to read the position from.";
             return;
         }
-        Vector3 p = hit.point + Vector3.up * 0.03f;
-        string body = string.Format(CultureInfo.InvariantCulture,
-            "{{\"position\":{{\"x\":{0:F3},\"y\":{1:F3},\"z\":{2:F3}}}}}", p.x, p.y, p.z);
+        Vector3 p = realObj.transform.position + Vector3.up * 0.02f;
+        string body = "{\"position\":{\"x\":" + p.x.ToString("F3", CultureInfo.InvariantCulture)
+                    + ",\"y\":" + p.y.ToString("F3", CultureInfo.InvariantCulture)
+                    + ",\"z\":" + p.z.ToString("F3", CultureInfo.InvariantCulture) + "}}";
         StartCoroutine(Post("/objects/" + target.object_id + "/move", body, txt =>
         {
             target = JsonUtility.FromJson<ObjRec>(txt);
             ShowMarker();
-            correcting = false;
-            message = "Memory updated with the corrected location.";
+            message = "Memory corrected to the real location.";
             RequirementsPanel.Mark(9);
         }));
     }
@@ -334,15 +339,11 @@ public class ARDemo : MonoBehaviour
         var kb = Keyboard.current;
         if (kb == null || Typing || target == null) return;
 
-        if (kb.cKey.wasPressedThisFrame) correcting = !correcting;
-        if (correcting && kb.spaceKey.wasPressedThisFrame) CorrectHere();
+        if (kb.cKey.wasPressedThisFrame) CorrectHere();
 
-        // T = simulate someone moving the real object to the teacher's desk
-        if (kb.tKey.wasPressedThisFrame && real.ContainsKey(target.label))
-        {
-            real[target.label].transform.position = new Vector3(0.6f, 0.76f, 4.6f);
+        // T = simulate someone moving the real object to a free spot (press again to move it again)
+        if (kb.tKey.wasPressedThisFrame && RealWorld.Instance != null && RealWorld.Instance.MoveToFreeSpot(target.label))
             message = "(Simulated: someone moved the real " + target.label + ".)";
-        }
     }
 
     static string Age(float s)
@@ -373,6 +374,7 @@ public class ARDemo : MonoBehaviour
         {
             bool hasText = message != "" || timing != "";
             float ph = hasText ? 175f : 125f;
+            SearchBottom = 45f + ph;
             GUI.Box(new Rect(10, 45, 480, ph), "");
             GUI.Label(new Rect(20, 50, 440, 28), "Where is my...?", big);
             GUI.SetNextControlName("q");
@@ -399,6 +401,7 @@ public class ARDemo : MonoBehaviour
         else
         {
             Typing = false;
+            SearchBottom = 40f;
         }
 
         var cam = Camera.main;
@@ -440,13 +443,7 @@ public class ARDemo : MonoBehaviour
         GUI.Label(new Rect(x + 10, Screen.height - 185, w - 20, 80), info, big);
         if (GUI.Button(new Rect(x + 10, Screen.height - 95, 190, 40), "Found it", btn)) Confirm();
         if (GUI.Button(new Rect(x + 210, Screen.height - 95, 190, 40), "Not here", btn)) NotHere();
-        if (GUI.Button(new Rect(x + 410, Screen.height - 95, 220, 40), correcting ? "Cancel correct" : "Correct (C)", btn)) correcting = !correcting;
+        if (GUI.Button(new Rect(x + 410, Screen.height - 95, 220, 40), "Correct (C)", btn)) CorrectHere();
         GUI.Label(new Rect(x + 10, Screen.height - 48, w - 20, 40), "Keys: C = correct location, T = simulate someone moving the object", big);
-
-        if (correcting)
-        {
-            GUI.Label(new Rect(Screen.width / 2 - 8, Screen.height / 2 - 14, 30, 30), "+", big);
-            GUI.Label(new Rect(Screen.width / 2 - 200, Screen.height / 2 + 20, 400, 30), "Aim at the real spot, press SPACE", big);
-        }
     }
 }

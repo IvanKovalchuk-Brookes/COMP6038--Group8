@@ -19,8 +19,10 @@ public class RealWorld : MonoBehaviour
 
     [Header("0 = random layout every time, other number = repeatable layout")]
     public int seed = 0;
+
     [Header("Makes every object bigger (1 = normal size)")]
     public float sizeScale = 1.3f;
+
     class Def { public string label; public GameObject model; public float yaw, size; public bool byHeight; }
 
     static readonly Dictionary<string, Color> Tints = new Dictionary<string, Color>
@@ -51,6 +53,40 @@ public class RealWorld : MonoBehaviour
     {
         if (seed != 0) seed++;
         Spawn();
+    }
+
+    // Moves one object to a random free desk spot, away from every other object
+    // and away from where it is now. Can be called again to move it again.
+    public bool MoveToFreeSpot(string label)
+    {
+        GameObject g;
+        if (!Items.TryGetValue(label, out g) || g == null) return false;
+
+        Vector2 here = new Vector2(g.transform.position.x, g.transform.position.z);
+        var free = new List<Vector3>();
+        foreach (var s in RoomLayout.Spots())
+        {
+            Vector2 sp = new Vector2(s.x, s.z);
+            bool ok = Vector2.Distance(sp, here) > 0.5f;
+            foreach (var kv in Items)
+            {
+                if (!ok) break;
+                if (kv.Value == null || kv.Value == g) continue;
+                Vector3 o = kv.Value.transform.position;
+                if (Vector2.Distance(sp, new Vector2(o.x, o.z)) < 0.4f) ok = false;
+            }
+            if (ok) free.Add(s);
+        }
+        if (free.Count == 0) return false;
+        g.transform.position = free[UnityEngine.Random.Range(0, free.Count)];
+        return true;
+    }
+
+    static bool TooClose(Vector3 s, List<Vector3> placed)
+    {
+        foreach (var o in placed)
+            if (Vector2.Distance(new Vector2(s.x, s.z), new Vector2(o.x, o.z)) < 0.4f) return true;
+        return false;
     }
 
     GameObject Root(string label, Vector3 pos)
@@ -208,13 +244,17 @@ public class RealWorld : MonoBehaviour
         }
 
         var used = new int[RoomLayout.Desks.Length];   // at most 2 objects per desk
+        var placed = new List<Vector3>();              // keeps objects well apart
         int next = 0;
         foreach (var d in defs)
         {
-            while (next < order.Count && used[order[next] / RoomLayout.SpotsPerDesk] >= 2) next++;
+            while (next < order.Count &&
+                   (used[order[next] / RoomLayout.SpotsPerDesk] >= 2 || TooClose(spots[order[next]], placed)))
+                next++;
             if (next >= order.Count) break;
             int idx = order[next++];
             used[idx / RoomLayout.SpotsPerDesk]++;
+            placed.Add(spots[idx]);
 
             var g = Root(d.label, spots[idx]);
             if (d.model != null) UseModel(g, d.model, d.size * sizeScale, -0.01f, d.yaw, d.byHeight);

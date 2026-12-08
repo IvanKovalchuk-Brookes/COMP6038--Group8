@@ -78,11 +78,13 @@ public class FoundList : MonoBehaviour
             ClearData();
         }
 
+        var demo = ARDemo.Instance;
         Color old = GUI.color;
         for (int i = 0; i < recs.Length; i++)
         {
             var r = recs[i];
             float ry = y + top + i * rowH;
+            bool selected = demo != null && demo.target != null && demo.target.object_id == r.object_id;
 
             GUI.color = r.status == "not_found" ? new Color(1f, 0.3f, 0.3f)
                       : r.status == "stale" ? new Color(1f, 0.75f, 0.2f)
@@ -91,9 +93,12 @@ public class FoundList : MonoBehaviour
             GUI.DrawTexture(new Rect(x + 10, ry + rowH / 2f - 4f, 8f, 8f), Texture2D.whiteTexture);
             GUI.color = old;
 
-            string t = r.label + "  |  " + r.place_name + "  |  " + (r.confidence * 100f).ToString("0") + "%";
-            if (GUI.Button(new Rect(x + 24, ry, w - 34, rowH - 2f), t, row) && ARDemo.Instance != null)
-                ARDemo.Instance.Pick(r);
+            string t = (selected ? "> " : "") + r.label + "  |  " + r.place_name + "  |  " + (r.confidence * 100f).ToString("0") + "%";
+            if (GUI.Button(new Rect(x + 24, ry, w - 34, rowH - 2f), t, row) && demo != null)
+            {
+                if (selected) demo.Deselect();
+                else demo.Pick(r);
+            }
         }
     }
 }

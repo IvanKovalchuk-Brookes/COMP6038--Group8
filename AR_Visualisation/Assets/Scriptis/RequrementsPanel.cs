@@ -91,7 +91,7 @@ public class RequirementsPanel : MonoBehaviour
         var head = new GUIStyle(GUI.skin.label) { fontSize = 16 };
         head.normal.textColor = Color.white;
 
-        float x = 10f, y0 = ARDemo.SearchOpen ? 230f : 50f;
+        float x = 10f, y0 = ARDemo.SearchBottom + 8f;
         GUI.Box(new Rect(x, y0, 500f, 300f), "");
         GUI.Label(new Rect(x + 10, y0 + 4, 480, 24), "Requirements (Design Report)", head);
         float y = y0 + 32f;
