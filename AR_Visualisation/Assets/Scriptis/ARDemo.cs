@@ -10,6 +10,7 @@ using UnityEngine.Networking;
 public class ARDemo : MonoBehaviour
 {
     public static bool Typing;
+    public static bool SearchOpen = true;
     public static ARDemo Instance;
     const string Base = "http://127.0.0.1:8001";
 
@@ -18,14 +19,60 @@ public class ARDemo : MonoBehaviour
     public ObjRec target;
     GameObject marker, zone;
     Vector3 markerBase;
-    string query = "phone";
-    string message = "Walk around. Objects are memorised when you see them.";
+    string query = "";
+    string message = "";
     string timing = "";
     bool correcting;
-    float queryStart;
-    Rect fieldRect = new Rect(20, 45, 300, 34);
+    float queryStart, refreshAt;
+    Rect fieldRect = new Rect(20, 80, 300, 34);
 
-    void Awake() { Instance = this; }
+    // simple rule-based stand-in for the natural-language module
+    static readonly KeyValuePair<string, string[]>[] vocab =
+    {
+        new KeyValuePair<string, string[]>("cell phone", new[] { "cell phone", "phone", "mobile", "smartphone", "iphone" }),
+        new KeyValuePair<string, string[]>("laptop", new[] { "laptop", "computer", "macbook" }),
+        new KeyValuePair<string, string[]>("mouse", new[] { "mouse" }),
+        new KeyValuePair<string, string[]>("keyboard", new[] { "keyboard" }),
+        new KeyValuePair<string, string[]>("cup", new[] { "cup", "mug" }),
+        new KeyValuePair<string, string[]>("bottle", new[] { "bottle", "flask", "thermos" }),
+        new KeyValuePair<string, string[]>("backpack", new[] { "backpack", "bag", "rucksack", "bookbag" }),
+        new KeyValuePair<string, string[]>("book", new[] { "book", "diary", "textbook" }),
+        new KeyValuePair<string, string[]>("scissors", new[] { "scissors" }),
+        new KeyValuePair<string, string[]>("remote", new[] { "remote", "controller", "clicker" }),
+    };
+    static readonly HashSet<string> filler = new HashSet<string>
+    {
+        "where", "wheres", "is", "are", "was", "my", "the", "a", "an", "did", "do", "i", "leave", "left",
+        "put", "find", "show", "me", "lost", "can", "you", "please", "it", "to", "of", "have", "know",
+        "tell", "locate", "look", "for", "s", "whats", "what"
+    };
+
+    static string Extract(string input)
+    {
+        var sb = new StringBuilder(" ");
+        foreach (char ch in input.ToLowerInvariant()) sb.Append(char.IsLetter(ch) ? ch : ' ');
+        sb.Append(' ');
+        string s = sb.ToString();
+
+        int best = -1;
+        string bestLabel = null;
+        foreach (var v in vocab)
+            foreach (var kw in v.Value)
+            {
+                int i1 = s.LastIndexOf(" " + kw + " ", StringComparison.Ordinal);
+                int i2 = s.LastIndexOf(" " + kw + "s ", StringComparison.Ordinal);
+                int i = Mathf.Max(i1, i2);
+                if (i > best) { best = i; bestLabel = v.Key; }
+            }
+        if (bestLabel != null) return bestLabel;
+
+        var rest = new List<string>();
+        foreach (var w in s.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            if (!filler.Contains(w)) rest.Add(w);
+        return rest.Count == 0 ? null : string.Join(" ", rest);
+    }
+
+    void Awake() { Instance = this; SearchOpen = true; }
 
     static Material Make(Color c, bool transparent)
     {
@@ -79,8 +126,14 @@ public class ARDemo : MonoBehaviour
     }
 
     // ---------- query ----------
-    void Find(string label)
+    void Find(string input)
     {
+        string label = string.IsNullOrWhiteSpace(input) ? null : Extract(input);
+        if (label == null)
+        {
+            message = "Type what you are looking for, e.g. cup.";
+            return;
+        }
         queryStart = Time.realtimeSinceStartup;
         choices.Clear();
         ClearMarker();
@@ -89,17 +142,26 @@ public class ARDemo : MonoBehaviour
         {
             var r = JsonUtility.FromJson<QueryRes>(txt);
             if (r.results == null || r.results.Length == 0)
+            {
                 message = "I have no memory of '" + label + "'. I won't guess.";
+                timing = "";
+                RequirementsPanel.Mark(10);
+            }
             else if (r.match == "several")
             {
                 choices.AddRange(r.results);
                 message = "I found several '" + r.normalised_label + "'. Which one?";
+                RequirementsPanel.Mark(10);
             }
             else
             {
                 Select(r.results[0]);
-                timing = "Marker shown in " + ((Time.realtimeSinceStartup - queryStart) * 1000f).ToString("0") + " ms";
+                float ms = (Time.realtimeSinceStartup - queryStart) * 1000f;
+                timing = "Marker shown in " + ms.ToString("0") + " ms";
                 message = "";
+                RequirementsPanel.LastMs = ms;
+                RequirementsPanel.Mark(6);
+                if (ms <= 2000f) RequirementsPanel.Mark(7);
             }
         }));
     }
@@ -124,7 +186,8 @@ public class ARDemo : MonoBehaviour
         choices.Clear();
         correcting = false;
         timing = "";
-        message = "Reset. Walk around and scan the room again.";
+        message = "";
+        query = "";
     }
 
     public void Pick(ObjRec r)
@@ -136,8 +199,6 @@ public class ARDemo : MonoBehaviour
     }
 
     // ---------- marker: a small checkpoint arrow pointing down at the object ----------
-    // colour = status, opacity = confidence, small badge = stale / not found,
-    // flat disc on the desk = "somewhere around here" when the memory is unsure
     void ShowMarker()
     {
         if (marker) Destroy(marker);
@@ -161,7 +222,7 @@ public class ARDemo : MonoBehaviour
         var tip = new GameObject("Tip");
         tip.transform.SetParent(marker.transform, false);
         tip.transform.localPosition = new Vector3(0f, 0.16f, 0f);
-        tip.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);   // cone points down
+        tip.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
         tip.AddComponent<MeshFilter>().sharedMesh = ArrowMesh.Cone(20, 0.07f, 0.16f);
         tip.AddComponent<MeshRenderer>().sharedMaterial = mat;
 
@@ -185,6 +246,7 @@ public class ARDemo : MonoBehaviour
 
         if (target.confidence < 0.75f)
         {
+            RequirementsPanel.Mark(8);
             Color zc = col;
             zc.a = 0.25f;
             zone = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -205,6 +267,7 @@ public class ARDemo : MonoBehaviour
             target = JsonUtility.FromJson<ObjRec>(txt);
             ShowMarker();
             message = "Thanks, location confirmed.";
+            RequirementsPanel.Mark(9);
         }));
     }
 
@@ -216,6 +279,7 @@ public class ARDemo : MonoBehaviour
             ShowMarker();
             correcting = true;
             message = "Marked as not here. Aim the crosshair at the real spot and press SPACE.";
+            RequirementsPanel.Mark(9);
         }));
     }
 
@@ -237,6 +301,7 @@ public class ARDemo : MonoBehaviour
             ShowMarker();
             correcting = false;
             message = "Memory updated with the corrected location.";
+            RequirementsPanel.Mark(9);
         }));
     }
 
@@ -244,6 +309,27 @@ public class ARDemo : MonoBehaviour
     {
         if (marker != null)
             marker.transform.position = markerBase + Vector3.up * (Mathf.Sin(Time.time * 3f) * 0.04f);
+
+        // keep the marker in step with the memory, so fading is visible live
+        if (target != null && Time.time > refreshAt)
+        {
+            refreshAt = Time.time + 1.5f;
+            var cur = FoundList.Current;
+            if (cur != null)
+                foreach (var r in cur)
+                {
+                    if (r == null || r.position == null || r.object_id != target.object_id) continue;
+                    float dp = Vector3.Distance(new Vector3(r.position.x, r.position.y, r.position.z),
+                                                new Vector3(target.position.x, target.position.y, target.position.z));
+                    if (Mathf.Abs(r.confidence - target.confidence) > 0.02f || r.status != target.status || dp > 0.05f)
+                    {
+                        target = r;
+                        ShowMarker();
+                    }
+                    else target.age_s = r.age_s;
+                    break;
+                }
+        }
 
         var kb = Keyboard.current;
         if (kb == null || Typing || target == null) return;
@@ -272,30 +358,47 @@ public class ARDemo : MonoBehaviour
         var big = new GUIStyle(GUI.skin.label) { fontSize = 18, wordWrap = true };
         big.normal.textColor = Color.white;
         var btn = new GUIStyle(GUI.skin.button) { fontSize = 18 };
+        var small = new GUIStyle(GUI.skin.button) { fontSize = 15 };
         var fld = new GUIStyle(GUI.skin.textField) { fontSize = 18 };
+        var hint = new GUIStyle(GUI.skin.label) { fontSize = 16 };
+        hint.normal.textColor = new Color(0.6f, 0.6f, 0.6f);
 
-        if (Event.current.type == EventType.MouseDown && !fieldRect.Contains(Event.current.mousePosition))
+        if (GUI.Button(new Rect(10, 10, 110, 30), SearchOpen ? "Hide search" : "Search", small))
+            SearchOpen = !SearchOpen;
+
+        if (Event.current.type == EventType.MouseDown && !(SearchOpen && fieldRect.Contains(Event.current.mousePosition)))
             GUI.FocusControl(null);
 
-        // top-left: query panel
-        GUI.Box(new Rect(10, 10, 480, 190), "");
-        GUI.Label(new Rect(20, 15, 440, 28), "Where is my...?", big);
-        GUI.SetNextControlName("q");
-        query = GUI.TextField(fieldRect, query, fld);
-        Typing = GUI.GetNameOfFocusedControl() == "q";
-        bool enter = Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Return && Typing;
-        if (GUI.Button(new Rect(330, 45, 150, 34), "Find", btn) || enter)
+        if (SearchOpen)
         {
-            Find(query);
-            if (enter) Event.current.Use();
-        }
-        GUI.Label(new Rect(20, 85, 460, 110), message + (timing != "" ? "\n" + timing : ""), big);
+            bool hasText = message != "" || timing != "";
+            float ph = hasText ? 175f : 125f;
+            GUI.Box(new Rect(10, 45, 480, ph), "");
+            GUI.Label(new Rect(20, 50, 440, 28), "Where is my...?", big);
+            GUI.SetNextControlName("q");
+            query = GUI.TextField(fieldRect, query, fld);
+            Typing = GUI.GetNameOfFocusedControl() == "q";
+            if (string.IsNullOrEmpty(query) && !Typing)
+                GUI.Label(new Rect(26, 83, 280, 30), "e.g. cup, or where is my phone?", hint);
+            bool enter = Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Return && Typing;
+            if (GUI.Button(new Rect(330, 80, 150, 34), "Find", btn) || enter)
+            {
+                Find(query);
+                if (enter) Event.current.Use();
+            }
+            if (hasText)
+                GUI.Label(new Rect(20, 120, 460, 95), message + (message != "" && timing != "" ? "\n" : "") + timing, big);
 
-        for (int i = 0; i < choices.Count; i++)
+            for (int i = 0; i < choices.Count; i++)
+            {
+                var c = choices[i];
+                string txt = c.label + " at " + c.place_name + " (" + (c.confidence * 100f).ToString("0") + "%)";
+                if (GUI.Button(new Rect(10, 45 + ph + 10 + i * 40, 480, 36), txt, btn)) Select(c);
+            }
+        }
+        else
         {
-            var c = choices[i];
-            string txt = c.label + " at " + c.place_name + " (" + (c.confidence * 100f).ToString("0") + "%)";
-            if (GUI.Button(new Rect(10, 210 + i * 40, 480, 36), txt, btn)) Select(c);
+            Typing = false;
         }
 
         var cam = Camera.main;

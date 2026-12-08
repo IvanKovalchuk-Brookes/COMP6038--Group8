@@ -6,6 +6,7 @@ using UnityEngine.Networking;
 public class FoundList : MonoBehaviour
 {
     const string Memory = "http://127.0.0.1:8001";
+    public static ObjRec[] Current = new ObjRec[0];
     public bool resetOnStart = true;
     ObjRec[] recs = new ObjRec[0];
 
@@ -20,7 +21,7 @@ public class FoundList : MonoBehaviour
                 if (req.result == UnityWebRequest.Result.Success)
                 {
                     var l = JsonUtility.FromJson<ObjList>("{\"items\":" + req.downloadHandler.text + "}");
-                    if (l.items != null) recs = l.items;
+                    if (l.items != null) { recs = l.items; Current = recs; }
                 }
             }
             yield return new WaitForSeconds(1.5f);
@@ -37,6 +38,7 @@ public class FoundList : MonoBehaviour
             yield return req.SendWebRequest();
         }
         recs = new ObjRec[0];
+        Current = recs;
     }
 
     void ClearData()
@@ -58,7 +60,7 @@ public class FoundList : MonoBehaviour
         var small = new GUIStyle(GUI.skin.button) { fontSize = 13 };
 
         float w = 380f, x = Screen.width - w - 10f, y = 100f;
-        float top = 64f;                       // header + button row
+        float top = 64f;
         float avail = Screen.height - y - 20f;
         int n = Mathf.Max(1, recs.Length);
         float rowH = Mathf.Clamp((avail - top) / n, 18f, 26f);

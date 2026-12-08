@@ -19,7 +19,8 @@ public class RealWorld : MonoBehaviour
 
     [Header("0 = random layout every time, other number = repeatable layout")]
     public int seed = 0;
-
+    [Header("Makes every object bigger (1 = normal size)")]
+    public float sizeScale = 1.3f;
     class Def { public string label; public GameObject model; public float yaw, size; public bool byHeight; }
 
     static readonly Dictionary<string, Color> Tints = new Dictionary<string, Color>
@@ -216,7 +217,7 @@ public class RealWorld : MonoBehaviour
             used[idx / RoomLayout.SpotsPerDesk]++;
 
             var g = Root(d.label, spots[idx]);
-            if (d.model != null) UseModel(g, d.model, d.size, -0.01f, d.yaw, d.byHeight);
+            if (d.model != null) UseModel(g, d.model, d.size * sizeScale, -0.01f, d.yaw, d.byHeight);
             else Fallback(g, d.label);
         }
     }

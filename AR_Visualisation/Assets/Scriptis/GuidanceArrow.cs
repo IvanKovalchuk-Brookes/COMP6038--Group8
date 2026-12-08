@@ -2,31 +2,24 @@ using UnityEngine;
 
 public class GuidanceArrow : MonoBehaviour
 {
+    [Tooltip("Tick: arrow follows the route through the doors. Untick: points straight at the object.")]
+    public bool followRoute = true;
+
     GameObject arrow;
     Material mat;
 
     void Start()
     {
-        mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
-        mat.SetFloat("_Cull", 0f);
+        mat = ArrowMesh.Translucent(new Color(0.2f, 0.9f, 0.3f, 0.55f));
 
         arrow = new GameObject("GuidanceArrow");
         arrow.layer = LayerMask.NameToLayer("UI");
 
-        var shaft = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        Destroy(shaft.GetComponent<Collider>());
-        shaft.transform.SetParent(arrow.transform, false);
-        shaft.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-        shaft.transform.localScale = new Vector3(0.035f, 0.12f, 0.035f);
-        shaft.GetComponent<Renderer>().sharedMaterial = mat;
-        shaft.layer = arrow.layer;
-
-        var head = new GameObject("Head");
-        head.transform.SetParent(arrow.transform, false);
-        head.transform.localPosition = new Vector3(0, 0, 0.12f);
-        head.AddComponent<MeshFilter>().sharedMesh = ArrowMesh.Cone(16, 0.075f, 0.14f);
-        head.AddComponent<MeshRenderer>().sharedMaterial = mat;
-        head.layer = arrow.layer;
+        var body = new GameObject("Body");
+        body.transform.SetParent(arrow.transform, false);
+        body.layer = arrow.layer;
+        body.AddComponent<MeshFilter>().sharedMesh = ArrowMesh.Flat(0.34f, 0.26f, 0.03f);
+        body.AddComponent<MeshRenderer>().sharedMaterial = mat;
         arrow.SetActive(false);
     }
 
@@ -40,7 +33,7 @@ public class GuidanceArrow : MonoBehaviour
             return;
         }
         var t = demo.target;
-        Vector3 tp = new Vector3(t.position.x, t.position.y + 0.3f, t.position.z);
+        Vector3 tp = new Vector3(t.position.x, t.position.y, t.position.z);
         Vector3 flat = Vector3.ProjectOnPlane(tp - cam.transform.position, Vector3.up);
         if (flat.magnitude < 1.0f)
         {
@@ -52,19 +45,21 @@ public class GuidanceArrow : MonoBehaviour
         arrow.SetActive(true);
 
         Vector3 aim = tp;
-        if (PathGuide.Instance != null && PathGuide.Instance.HasPath)
-            aim = new Vector3(PathGuide.Instance.Next.x, tp.y, PathGuide.Instance.Next.z);
-        Vector3 dir = (aim - cam.transform.position).normalized;
+        if (followRoute && PathGuide.Instance != null && PathGuide.Instance.HasPath) aim = PathGuide.Instance.Next;
+        Vector3 dir = Vector3.ProjectOnPlane(aim - cam.transform.position, Vector3.up);
+        if (dir.sqrMagnitude < 0.0001f) dir = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up);
+        dir.Normalize();
 
-        arrow.transform.position = cam.transform.position + cam.transform.forward * 1.0f - cam.transform.up * 0.35f;
+        arrow.transform.position = cam.transform.position + cam.transform.forward * 1.0f - cam.transform.up * 0.40f;
         Quaternion want = Quaternion.LookRotation(dir, Vector3.up);
         arrow.transform.rotation = wasOff ? want
             : Quaternion.Slerp(arrow.transform.rotation, want, 1f - Mathf.Exp(-10f * Time.deltaTime));
+        arrow.transform.localScale = Vector3.one * (1f + 0.06f * Mathf.Sin(Time.time * 4f));
 
-        Color c = t.status == "user_confirmed" ? new Color(0.2f, 0.5f, 1f)
-                : t.status == "stale" ? new Color(1f, 0.7f, 0.1f)
-                : t.status == "not_found" ? new Color(1f, 0.25f, 0.25f)
-                : new Color(0.2f, 0.9f, 0.3f);
+        Color c = t.status == "user_confirmed" ? new Color(0.2f, 0.5f, 1f, 0.55f)
+                : t.status == "stale" ? new Color(1f, 0.7f, 0.1f, 0.55f)
+                : t.status == "not_found" ? new Color(1f, 0.25f, 0.25f, 0.55f)
+                : new Color(0.2f, 0.9f, 0.3f, 0.55f);
         mat.SetColor("_BaseColor", c);
     }
 }
