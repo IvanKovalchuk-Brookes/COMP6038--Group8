@@ -23,6 +23,7 @@ from .models import (
 )
 
 mem = SpatialMemory(os.environ.get("MEMORY_DB", "spatial_memory.db"))
+mem.cfg.half_life_s = float(os.environ.get("MEMORY_HALF_LIFE", mem.cfg.half_life_s))
 app = FastAPI(title="Spatial Memory AI — Memory service", version=SCHEMA_VERSION)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
